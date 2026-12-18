@@ -1,7 +1,25 @@
 FLAG_BIGKEYS = @FLAG_BIGKEYS@
-CXXFLAGS += -O3 @CPPFLAGS@ $(FLAG_BIGKEYS)
-CFLAGS += -O3 @CPPFLAGS@ $(FLAG_BIGKEYS)
-LDFLAGS += @LDFLAGS@
+#CXXFLAGS += -O3 @CPPFLAGS@ $(FLAG_BIGKEYS)
+#hecuba
+#CXXFLAGS += -O3 @CPPFLAGS@ $(FLAG_BIGKEYS) -DHECUBA -I ${HECUBA_ROOT}/include  -I ${HECUBA_ROOT}/include/hecuba
+#CXXFLAGS += @CPPFLAGS@ -DHECUBA -I ${HECUBA_ROOT}/include  -I ${HECUBA_ROOT}/include/hecuba $(FLAG_BIGKEYS)
+#CFLAGS += -O3 @CPPFLAGS@ $(FLAG_BIGKEYS)
+#hecuba
+#CFLAGS += @CPPFLAGS@ -DHECUBA -I ${HECUBA_ROOT}/include  -I ${HECUBA_ROOT}/include/hecuba  $(FLAG_BIGKEYS)
+#LDFLAGS += @LDFLAGS@
+#hecuba
+#LDFLAGS += @LDFLAGS@ -L${HECUBA_ROOT}/lib
+
+#esosa, hecuba flags
+CXXFLAGS += @CPPFLAGS@ -DHECUBA -I ${HECUBA_ROOT}/include  -I ${HECUBA_ROOT}/include/hecuba $(FLAG_BIGKEYS) #TODO: test with -O3 flag
+CFLAGS += @CPPFLAGS@ -DHECUBA -I ${HECUBA_ROOT}/include  -I ${HECUBA_ROOT}/include/hecuba  $(FLAG_BIGKEYS) #TODO: test with -O3 flag
+LDFLAGS += @LDFLAGS@ -L${HECUBA_ROOT}/lib
+
+#esosa, NO hecuba, TIPSY old standard flags
+#CXXFLAGS += -O3 @CPPFLAGS@ $(FLAG_BIGKEYS)
+#CFLAGS += -O3 @CPPFLAGS@ $(FLAG_BIGKEYS)
+#LDFLAGS += @LDFLAGS@
+
 CXX = @CXX@
 CC = @CC@
 AR = @AR@
@@ -11,8 +29,14 @@ VERSION = 1.1
 INSTALL_LOCATION = $(HOME)/my_stuff/bin/
 LIBTARGETS = TipsyReader.o TipsyFile.o SS.o NChilReader.o hilbert.o
 EXECTARGETS = browse see_header see_treexdr random_sample tipsy2ifrit ss2ifrit zero_check
-LDFLAGS += -L../libs
-LDLIBS += @LIBS@
+
+#esosa, hecuba flags
+LDFLAGS += -L../libs -L${HECUBA_ROOT}/lib
+LDLIBS += @LIBS@ -lhfetch -Wl,-rpath,${HECUBA_ROOT}/lib -Wl,-rpath,${HECUBA_ROOT}/../Hecuba.libs
+
+#esosa, NO hecuba, TIPSY old standard flags
+#LDFLAGS += -L../libs
+#LDLIBS += @LIBS@
 
 .PHONY: all docs dist clean
 

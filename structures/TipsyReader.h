@@ -17,6 +17,34 @@
 #include "xdr_template.h"
 #include "assert.h"
 
+//enric+hecuba
+//#define TIPSYHECUBA
+#ifdef HECUBA
+
+#include <StorageDict.h>
+#include <StorageNumpy.h>
+#include <StorageStream.h>
+#include <KeyClass.h>
+#include <ValueClass.h>
+#include <HecubaSession.h>
+
+#include <algorithm>
+#include <type_traits>
+
+#define H_PARTICLE_SIZE 13
+
+using KeyDict = Hecuba::KeyClass<double, int>;
+
+using ValueDict = Hecuba::ValueClass<Hecuba::StorageNumpy>;
+
+class Dict: public Hecuba::StorageDict <KeyDict,ValueDict,Dict>, public Hecuba::StorageStream {
+//class Dict: public Hecuba::StorageDict <KeyDict,ValueDict,Dict> {
+
+};
+
+
+#endif //TIPSYHECUBA
+
 namespace Tipsy {
 
 /** The header in a tipsy format file. */
@@ -224,12 +252,66 @@ public:
 #include <converse.h>
 #endif
 
+//enric+hecuba
+#ifdef HECUBA
+
+class HecubaWriter {
+    unsigned int i;
+    header h;
+    float* np_data_f;
+    double* np_data_d;
+    std::vector<uint32_t> meta;
+    unsigned int nbodies;
+    int pid;
+    Dict mydict;
+
+public:
+
+    HecubaWriter() : i(0) {
+        meta = std::vector<uint32_t>(2);
+        meta[1] = H_PARTICLE_SIZE;
+    }
+
+    void printDummy() {
+        printf("[ENRIC] HecubaWriter::printDummy\t i: %u;\tmeta[0]: %u;\tmeta[1]: %u;\t pid: %d\n", i, meta[0], meta[1], pid);
+    }
+
+
+    void setHecubaWriter(header& parh, unsigned int nbodies, int pid, Dict& mydict) {
+        h = parh;
+        meta[0] = nbodies;
+        this->pid = pid;
+        this->mydict = mydict;
+        //printDummy();
+    }
+
+        template <typename TPos, typename TVel>
+            void firstParticle();
+
+        template <typename TPos, typename TVel>
+            void lastParticle();
+
+        template <typename TPos, typename TVel>
+            bool putNextGasParticle_t(gas_particle_t<TPos, TVel>& p);
+
+        template <typename TPos, typename TVel>
+            bool putNextDarkParticle_t(dark_particle_t<TPos, TVel>& p);
+
+        template <typename TPos, typename TVel>
+            bool putNextStarParticle_t(star_particle_t<TPos, TVel>& p);
+};
+#endif //TIPSYHECUBA
+
 class TipsyWriter {
 	bool native;
 	bool ok;
 	FILE *tipsyFp;
 	XDR xdrs;
 	header h;
+#ifdef HECUBA
+    //enric+hecuba
+    HecubaWriter hw;
+#endif
         bool bDoublePos;
         bool bDoubleVel;
 
@@ -297,8 +379,16 @@ class TipsyWriter {
 		xdrstdio_create(&xdrs, tipsyFp, XDR_ENCODE);
 	    ok = true;
             set_sizes();
-	}
-	
+}
+
+#ifdef HECUBA
+    TipsyWriter(const std::string& filename, header &parh, bool pnative, 
+        bool _bDP, bool _bDV, unsigned int nbodies, int pid, Dict& mydict) 
+         : TipsyWriter(filename, parh, pnative, _bDP, _bDV) {
+         hw.setHecubaWriter(parh, nbodies, pid, mydict);
+    }
+#endif
+
 	~TipsyWriter() {
 	    if(tipsyFp == NULL)
 		return;		/* file never opened */

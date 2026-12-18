@@ -474,6 +474,9 @@ bool TipsyWriter::writeHeader() {
  */
 template <typename TPos, typename TVel>
 bool TipsyWriter::putNextGasParticle_t(gas_particle_t<TPos, TVel>& p) {
+    #ifdef HECUBA
+    return hw.putNextGasParticle_t(p);
+    #else //TIPSYHECUBA
 	if(!tipsyFp)
 		return false;
         assert(p.sizeBytes == gas_size);
@@ -492,6 +495,7 @@ bool TipsyWriter::putNextGasParticle_t(gas_particle_t<TPos, TVel>& p) {
 	    if(!xdr_template(&xdrs, &p))
 		return false;
 	    }
+    #endif //TIPSYHECUBA
 	
 	return true;
 }
@@ -502,6 +506,9 @@ template bool TipsyWriter::putNextGasParticle_t(gas_particle_t<double,double>& p
 
 template <typename TPos, typename TVel>
 bool TipsyWriter::putNextDarkParticle_t(dark_particle_t<TPos,TVel>& p) {
+    #ifdef HECUBA
+    return hw.putNextDarkParticle_t(p);
+    #else //TIPSYHECUBA
 	if(!tipsyFp)
 		return false;
         assert(p.sizeBytes == dark_size);
@@ -517,6 +524,7 @@ bool TipsyWriter::putNextDarkParticle_t(dark_particle_t<TPos,TVel>& p) {
 	    if(!xdr_template(&xdrs, &p))
 		return false;
 	    }
+    #endif //TIPSYHECUBA
 	
 	return true;
 }
@@ -525,8 +533,12 @@ template bool TipsyWriter::putNextDarkParticle_t(dark_particle_t<float,float>& p
 template bool TipsyWriter::putNextDarkParticle_t(dark_particle_t<double,float>& p);
 template bool TipsyWriter::putNextDarkParticle_t(dark_particle_t<double,double>& p);
 
+
 template <typename TPos, typename TVel>
 bool TipsyWriter::putNextStarParticle_t(star_particle_t<TPos,TVel>& p) {
+    #ifdef HECUBA
+    return hw.putNextStarParticle_t(p);
+    #else //TIPSYHECUBA
 	if(!tipsyFp)
 		return false;
         assert(p.sizeBytes == star_size);
@@ -544,6 +556,7 @@ bool TipsyWriter::putNextStarParticle_t(star_particle_t<TPos,TVel>& p) {
 	    if(!xdr_template(&xdrs, &p))
 		return false;
 	    }
+    #endif //TIPSYHECUBA
 	
 	return true;
 }
@@ -551,6 +564,157 @@ bool TipsyWriter::putNextStarParticle_t(star_particle_t<TPos,TVel>& p) {
 template bool TipsyWriter::putNextStarParticle_t(star_particle_t<float,float>& p);
 template bool TipsyWriter::putNextStarParticle_t(star_particle_t<double,float>& p);
 template bool TipsyWriter::putNextStarParticle_t(star_particle_t<double,double>& p);
+
+//enric+hecuba
+#ifdef HECUBA
+template <typename TPos, typename TVel>
+void HecubaWriter::firstParticle()
+{
+    //printf("[ENRIC] PRIMERA PARTICULA\n");
+    if constexpr (std::is_same_v<TPos, float>)
+        np_data_f = (TPos*) malloc(meta[0] * meta[1] * sizeof(TPos));
+    else
+        np_data_d = (TPos*) malloc(meta[0] * meta[1] * sizeof(TPos));
+}
+
+template <typename TPos, typename TVel>
+void HecubaWriter::lastParticle()
+{
+    //printf("[ENRIC] ULTIMA PARTICULA\n");
+         //set StorageNumpy name
+    std::string snName = std::to_string(h.time); 
+    snName = snName.erase(snName.find('.'),1);
+    snName.append("treepiece");
+    snName.append(std::to_string(pid));
+    if constexpr (std::is_same_v<TPos, float>) {
+        //printf("[ENRIC] if FINAL PARTICULA\n");
+       //set StorageNumpy
+        Hecuba::StorageNumpy sn(np_data_f, meta, 'f');
+        //printf("[ENRIC] if Hecuba::StorageNumpy FINAL PARTICULA\n");
+            //persist StorageNumpy
+        sn.make_persistent(snName);
+        //printf("[ENRIC] if sn.make_persistent FINAL PARTICULA\n");
+
+        //set StorageDict
+            //set its key and value
+        KeyDict k(h.time, pid);
+        ValueDict v(sn);
+        //printf("[ENRIC] if ValueDict FINAL PARTICULA\n");
+            //write into StorageDict
+        mydict[k] = v;
+        //printf("[ENRIC] if mydict FINAL PARTICULA\n");
+        free(np_data_f);
+        np_data_f = NULL;
+    } else { //doubles
+        //printf("[ENRIC] else FINAL PARTICULA\n");
+       //set StorageNumpy
+        Hecuba::StorageNumpy sn(np_data_d, meta);
+            //persist StorageNumpy
+        sn.make_persistent(snName);
+
+        //set StorageDict
+            //set its key and value
+        KeyDict k(h.time, pid);
+        ValueDict v(sn);
+            //write into StorageDict
+        mydict[k] = v;
+        free(np_data_d);
+        np_data_d = NULL;
+    }
+}
+
+template <typename TPos, typename TVel>
+bool HecubaWriter::putNextGasParticle_t(gas_particle_t<TPos,TVel>& p) {
+    if (i == 0)
+        firstParticle<TPos, TVel>();
+    //copy particle's data
+    TPos* tmp;
+    if constexpr (std::is_same_v<TPos, float>)
+        tmp = np_data_f;
+    else
+        tmp = np_data_d;
+    std::vector<TPos> particle(meta[1]);
+    particle[0] = (TPos)p.mass;
+    std::copy_n(&p.pos[0], 3, &particle[1]);
+    std::copy_n(&p.vel[0], 3, &particle[4]);
+    particle[7] = (TPos)p.rho;
+    particle[8] = (TPos)p.temp;
+    particle[9] = (TPos)p.hsmooth;
+    particle[10] = (TPos)p.metals;
+    particle[11] = (TPos)p.phi;
+    particle[12] = (TPos)1.; //type
+    memcpy(&tmp[meta[1] * i], particle.data(), meta[1] * sizeof(TPos));
+    ++i;
+    if (i == meta[0])
+        lastParticle<TPos, TVel>();
+    return true;
+}
+
+template bool HecubaWriter::putNextGasParticle_t(gas_particle_t<float,float>& p);
+template bool HecubaWriter::putNextGasParticle_t(gas_particle_t<double,float>& p);
+template bool HecubaWriter::putNextGasParticle_t(gas_particle_t<double,double>& p);
+
+template <typename TPos, typename TVel>
+bool HecubaWriter::putNextDarkParticle_t(dark_particle_t<TPos,TVel>& p) {
+    if (i == 0)
+        firstParticle<TPos, TVel>();
+    //copy particle's data
+    TPos* tmp;
+    if constexpr (std::is_same_v<TPos, float>)
+        tmp = np_data_f;
+    else
+        tmp = np_data_d;
+    std::vector<TPos> particle(meta[1]);
+    particle[0] = (TPos)p.mass;
+    std::copy_n(&p.pos[0], 3, &particle[1]);
+    std::copy_n(&p.vel[0], 3, &particle[4]);
+    particle[7] = (TPos)p.eps;
+    particle[8] = (TPos)p.phi;
+    std::fill(&particle[9], &particle[12], 0.);
+    particle[12] = (TPos)1.; //type
+    memcpy(&tmp[meta[1] * i], particle.data(), meta[1] * sizeof(TPos));
+    ++i;
+    if (i == meta[0])
+        lastParticle<TPos, TVel>();
+    return true;
+}
+
+template bool HecubaWriter::putNextDarkParticle_t(dark_particle_t<float,float>& p);
+template bool HecubaWriter::putNextDarkParticle_t(dark_particle_t<double,float>& p);
+template bool HecubaWriter::putNextDarkParticle_t(dark_particle_t<double,double>& p);
+
+template <typename TPos, typename TVel>
+bool HecubaWriter::putNextStarParticle_t(star_particle_t<TPos,TVel>& p) {
+    if (i == 0)
+        firstParticle<TPos, TVel>();
+    //copy particle's data
+    TPos* tmp;
+    if constexpr (std::is_same_v<TPos, float>)
+        tmp = np_data_f;
+    else
+        tmp = np_data_d;
+    std::vector<TPos> particle(meta[1]);
+    particle[0] = (TPos)p.mass;
+    std::copy_n(&p.pos[0], 3, &particle[1]);
+    std::copy_n(&p.vel[0], 3, &particle[4]);
+    particle[7] = (TPos)p.metals;
+    particle[8] = (TPos)p.tform;
+    particle[9] = (TPos)p.eps;
+    particle[10] = (TPos)p.phi;
+    std::fill(&particle[11], &particle[12], 0.);
+    particle[12] = (TPos)1.; //type
+    memcpy(&tmp[meta[1] * i], particle.data(), meta[1] * sizeof(TPos));
+    ++i;
+    if (i == meta[0])
+        lastParticle<TPos, TVel>();
+    return true;
+}
+
+template bool HecubaWriter::putNextStarParticle_t(star_particle_t<float,float>& p);
+template bool HecubaWriter::putNextStarParticle_t(star_particle_t<double,float>& p);
+template bool HecubaWriter::putNextStarParticle_t(star_particle_t<double,double>& p);
+
+#endif //HECUBA
 
 /** Seek to the requested particle in the file.
  Returns false if the file seek fails, or if you request too large a particle.
